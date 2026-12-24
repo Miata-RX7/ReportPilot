@@ -15,13 +15,23 @@ class TestValidatePeriodRule:
     def test_normalizes(self) -> None:
         assert validate_period_rule("month", -1) == ("month", -1)
         assert validate_period_rule("WEEK", -1) == ("week", -1)
+        assert validate_period_rule("day", -1) == ("day", -1)
         assert validate_period_rule("", 0) == ("month", 0)
 
     def test_rejects_bad_granularity(self) -> None:
         from app.services.task_service import TaskError
 
         with pytest.raises(TaskError):
-            validate_period_rule("day", 0)
+            validate_period_rule("year", 0)
+
+    def test_validate_timezone(self) -> None:
+        from app.services.task_service import TaskError, validate_timezone
+
+        assert validate_timezone("") is None
+        assert validate_timezone(None) is None
+        assert validate_timezone(" America/Sao_Paulo ") == "America/Sao_Paulo"
+        with pytest.raises(TaskError):
+            validate_timezone("Mars/Olympus")
 
     def test_rejects_positive_offset(self) -> None:
         from app.services.task_service import TaskError

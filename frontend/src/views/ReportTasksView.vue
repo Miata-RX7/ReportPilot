@@ -67,17 +67,32 @@ const form = reactive({
   template_id: null as number | null,
   cron_expr: '0 9 1 * *',
   cron_preset: '0 9 1 * *',
-  // 统计周期：this_week=本周（按触发时间）/ this_month=本月（按触发时间）
-  //           / last_week=上周 / last_month=上月
+  // 统计周期：this_day/last_day/this_week/this_month/last_week/last_month
   period_preset: 'this_month',
+  // 任务级统计时区（IANA 名）；空字符串 = 沿用站点默认
+  period_timezone: '',
   confirmer_email: '',
   recipient_emails: [] as string[],
   is_active: true,
 })
 
+/** 可选时区（按任务配置，不改服务端全局时区） */
+const TIMEZONE_OPTIONS = [
+  { value: '', label: '站点默认时区' },
+  { value: 'America/Sao_Paulo', label: 'America/Sao_Paulo（圣保罗，OLS/PRTG）' },
+  { value: 'Asia/Hong_Kong', label: 'Asia/Hong_Kong（香港）' },
+  { value: 'Asia/Shanghai', label: 'Asia/Shanghai（上海）' },
+  { value: 'UTC', label: 'UTC' },
+  { value: 'Asia/Tokyo', label: 'Asia/Tokyo（东京）' },
+  { value: 'Europe/London', label: 'Europe/London（伦敦）' },
+  { value: 'America/New_York', label: 'America/New_York（纽约）' },
+]
+
 /** 统计周期预设 -> 后端 (period_granularity, period_offset) */
 const PERIOD_PRESETS = [
-  // 「按触发时间」= 取**触发时刻所在**的那个周/月（offset 0）
+  // 「按触发时间」= 取**触发时刻所在**的那个周期（offset 0）
+  { value: 'this_day', label: '今日（按触发时间）', granularity: 'day', offset: 0 },
+  { value: 'last_day', label: '昨日', granularity: 'day', offset: -1 },
   { value: 'this_week', label: '本周（按触发时间）', granularity: 'week', offset: 0 },
   { value: 'this_month', label: '本月（按触发时间）', granularity: 'month', offset: 0 },
   { value: 'last_week', label: '上周', granularity: 'week', offset: -1 },
@@ -87,6 +102,12 @@ const PERIOD_PRESETS = [
 type PeriodPreset = (typeof PERIOD_PRESETS)[number]['value']
 
 const periodHint = computed(() => {
+  if (form.period_preset === 'this_day') {
+    return '取**触发时刻所在的当天**，按日报生成'
+  }
+  if (form.period_preset === 'last_day') {
+    return '取上一天（00:00 ~ 次日 00:00），按日报生成'
+  }
   if (form.period_preset === 'this_week') {
     return '取**触发时刻所在的这一周**（周一 ~ 周日），按周报生成'
   }
@@ -111,16 +132,19 @@ function periodRuleOf(preset: string) {
 function presetOf(row: ReportTaskRead): PeriodPreset {
   const granularity = row.period_granularity ?? 'month'
   const offset = row.period_offset ?? 0
+  if (granularity === 'day') return offset === -1 ? 'last_day' : 'this_day'
   if (granularity === 'week') return offset === -1 ? 'last_week' : 'this_week'
   return offset === -1 ? 'last_month' : 'this_month'
 }
 
-/** 任务列表里统计周期的人读描述：如 "月报 · 本期" / "周报 · 上周" */
+/** 任务列表里统计周期的人读描述：如 "月报 · 本期" / "周报 · 上周" / "日报 · 昨日" */
 function periodKindText(row: ReportTaskRead): string {
-  const kind = (row.period_granularity ?? 'month') === 'week' ? '周报' : '月报'
+  const granularity = row.period_granularity ?? 'month'
+  const kind = granularity === 'day' ? '日报' : granularity === 'week' ? '周报' : '月报'
   const preset = presetOf(row)
   const label = PERIOD_PRESETS.find((p) => p.value === preset)?.label ?? '本月'
-  return `${kind} · ${label.replace('（按触发时间）', '')}`
+  const tz = row.period_timezone ? ` · ${row.period_timezone}` : ''
+  return `${kind} · ${label.replace('（按触发时间）', '')}${tz}`
 }
 
 const activeTemplates = computed(() => templates.value.filter((t) => t.is_active))
@@ -143,6 +167,7 @@ function openCreate() {
   form.cron_expr = '0 9 1 * *'
   form.cron_preset = '0 9 1 * *'
   form.period_preset = 'this_month'
+  form.period_timezone = ''
   form.confirmer_email = ''
   form.recipient_emails = []
   form.is_active = true
@@ -156,6 +181,7 @@ function openEdit(row: ReportTaskRead) {
   form.cron_expr = row.cron_expr
   form.cron_preset = ''
   form.period_preset = presetOf(row)
+  form.period_timezone = row.period_timezone ?? ''
   form.confirmer_email = row.confirmer_email
   // 后端已回传收件人清单 -> 原样回填，改完只覆盖收件人，不会再"顺手清空"
   form.recipient_emails = [...(row.recipient_emails ?? [])]
@@ -179,6 +205,7 @@ async function save() {
         template_id: form.template_id,
         cron_expr: form.cron_expr,
         ...periodRuleOf(form.period_preset),
+        period_timezone: form.period_timezone || null,
         confirmer_email: form.confirmer_email.trim(),
         // 回填后这里是完整清单（含原有收件人），可以整体覆盖
         recipient_emails: form.recipient_emails,
@@ -192,6 +219,7 @@ async function save() {
         template_id: form.template_id as number,
         cron_expr: form.cron_expr,
         ...periodRuleOf(form.period_preset),
+        period_timezone: form.period_timezone || null,
         confirmer_email: form.confirmer_email.trim(),
         recipient_emails: form.recipient_emails,
         is_active: form.is_active,
@@ -658,6 +686,26 @@ onMounted(load)
             <span class="text-muted form-hint" data-testid="task-period-hint">
               {{ periodHint }}
             </span>
+          </div>
+        </el-form-item>
+        <el-form-item label="统计时区">
+          <el-select
+            v-model="form.period_timezone"
+            class="w-full"
+            filterable
+            allow-create
+            placeholder="站点默认时区（可按任务指定，如 America/Sao_Paulo）"
+            data-testid="task-period-timezone"
+          >
+            <el-option
+              v-for="z in TIMEZONE_OPTIONS"
+              :key="z.value"
+              :label="z.label"
+              :value="z.value"
+            />
+          </el-select>
+          <div class="text-muted form-hint">
+            周期起止（日/周/月边界）按该时区切分；留空 = 站点默认（升级前行为）
           </div>
         </el-form-item>
         <el-form-item label="确认人" required>

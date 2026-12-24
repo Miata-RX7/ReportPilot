@@ -806,6 +806,7 @@ class PieSuitability(BaseModel):
 
 class ComputeRequest(BaseModel):
     period: str = Field(pattern=PERIOD_PATTERN)
+    timezone: str | None = Field(default=None, max_length=64)
 
 
 class MetricFact(BaseModel):

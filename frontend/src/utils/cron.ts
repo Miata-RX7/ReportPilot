@@ -10,6 +10,7 @@
  */
 
 export const CRON_PRESETS: { label: string; value: string }[] = [
+  { label: '每天 09:00', value: '0 9 * * *' },
   { label: '每月 1 号 09:00', value: '0 9 1 * *' },
   { label: '每月 5 号 09:00', value: '0 9 5 * *' },
   { label: '每月 10 号 18:00', value: '0 18 10 * *' },

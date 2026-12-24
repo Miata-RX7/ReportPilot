@@ -286,7 +286,9 @@ async def run_task_instance(
                     slot,
                     granularity=task.period_granularity,
                     offset=task.period_offset,
+                    tz=task.period_timezone,
                 ),
+                period_timezone=task.period_timezone,
                 status="pending",
                 recipient_emails=list(task.recipient_emails),
                 confirmer_email=task.confirmer_email,
@@ -319,12 +321,19 @@ async def run_task_instance(
     return report_id
 
 
-def _period_of(moment: datetime, *, granularity: str, offset: int) -> str:
-    """触发时刻 -> 统计周期（按任务粒度/偏移，站点时区）。
+def _period_of(
+    moment: datetime,
+    *,
+    granularity: str,
+    offset: int,
+    tz: str | None = None,
+) -> str:
+    """触发时刻 -> 统计周期（按任务时区；缺省站点时区）。
 
-    granularity=month 且 offset=0 时结果与升级前完全一致（"2026-10"）。
+    granularity=month/day/week，offset=0 时结果与升级前完全一致（"2026-10" /
+    "2026-12-13" / "2026-W41"）。
     """
-    return period_of_moment(moment, granularity, offset)
+    return period_of_moment(moment, granularity, offset, tz)
 
 
 # --------------------------------------------------------------------------

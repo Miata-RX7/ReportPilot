@@ -63,6 +63,22 @@ async def _check_name_conflict(
         raise HTTPException(status.HTTP_409_CONFLICT, f"数据源名称已存在: {name}")
 
 
+def _validate_ols_config(ds_type: str, config: dict) -> None:
+    """OLS(PRTG) 数据源的额外约束（schema 拿不到 type，放服务层）。"""
+    if ds_type != "ols":
+        return
+    if not str(config.get("url") or "").strip().lower().startswith("https://"):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "OLS(PRTG) 数据源地址必须为 https://（凭据在查询参数中传输）",
+        )
+    if not str(config.get("username") or "").strip():
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "OLS(PRTG) 数据源必须填写账号（username）",
+        )
+
+
 def _adapter_http_error(exc: AdapterError) -> HTTPException:
     """Adapter 分类异常 -> HTTP 502（对前端统一为"数据源侧问题"）。"""
     if isinstance(exc, AdapterConnectionError):
@@ -81,6 +97,7 @@ async def create_datasource(
     _: User = Depends(require_admin),
 ) -> DataSource:
     await _check_name_conflict(db, payload.name)
+    _validate_ols_config(payload.type, payload.config.model_dump())
     ds = DataSource(
         name=payload.name,
         type=payload.type,
@@ -141,6 +158,7 @@ async def update_datasource(
         await _check_name_conflict(db, payload.name, exclude_id=ds.id)
         ds.name = payload.name
     if payload.config is not None:
+        _validate_ols_config(ds.type, payload.config.model_dump())
         ds.config_json = payload.config.model_dump()
     if payload.is_active is not None:
         ds.is_active = payload.is_active

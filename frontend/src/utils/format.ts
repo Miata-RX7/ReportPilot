@@ -25,10 +25,23 @@ export function previousPeriod(from: Date = new Date()): string {
 
 /** ISO 周编码（"YYYY-Www"） */
 const WEEK_PERIOD_RE = /^(\d{4})-W(\d{2})$/
+/** 日周期编码（"YYYY-MM-DD"） */
+const DAY_PERIOD_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** 是否日周期编码 */
+export function isDayPeriod(period: string | null | undefined): boolean {
+  return DAY_PERIOD_RE.test(period ?? '')
+}
 
 /** 是否周周期编码 */
 export function isWeekPeriod(period: string | null | undefined): boolean {
   return WEEK_PERIOD_RE.test(period ?? '')
+}
+
+/** 取前一天，"YYYY-MM-DD"（日报默认统计周期） */
+export function previousDay(from: Date = new Date()): string {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() - 1)
+  return toDateString(d)
 }
 
 /** ISO 周第 1 周的周一（1 月 4 日所在周的周一） */

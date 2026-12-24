@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.schemas.template import InsightAIConfig
 from app.services.period_utils import PERIOD_PATTERN
@@ -36,8 +36,19 @@ class ReportCreate(BaseModel):
 
     template_id: int
     period: str = Field(pattern=PERIOD_PATTERN)
+    period_timezone: str | None = Field(default=None, max_length=64)
     recipient_emails: list[EmailStr] = Field(min_length=1)
     confirmer_email: EmailStr
+
+    @field_validator("period_timezone", mode="before")
+    @classmethod
+    def _check_tz(cls, v: object) -> object:
+        try:
+            from app.services.period_utils import normalize_timezone
+
+            return normalize_timezone(v)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from None
 
 
 class ReportRead(BaseModel):

@@ -4,11 +4,13 @@ from typing import Any
 
 from app.services.adapters.aiops_adapter import AIOpsAdapter
 from app.services.adapters.base import DataSourceAdapter
+from app.services.adapters.ols_adapter import OlsAdapter
 from app.services.adapters.zabbix_adapter import ZabbixAdapter
 
 _REGISTRY: dict[str, type[DataSourceAdapter]] = {
     "zabbix": ZabbixAdapter,
     "aiops": AIOpsAdapter,
+    "ols": OlsAdapter,
 }
 
 

@@ -24,6 +24,7 @@ from app.models.task import ReportTask
 from app.models.template import WordTemplate
 from app.services.period_utils import (
     MAX_PERIOD_OFFSET,
+    normalize_timezone,
     period_of_moment,
     site_tz,
 )
@@ -132,12 +133,12 @@ def validate_recipients(emails: list[str]) -> list[str]:
 def validate_period_rule(granularity: str, offset: int) -> tuple[str, int]:
     """校验周期粒度与偏移，返回归一化后的 (granularity, offset)。
 
-    - granularity：month（月报，默认）/ week（周报）
+    - granularity：day（日报）/ month（月报，默认）/ week（周报）
     - offset：0=触发时刻所在周期，-1=上一个周期（周一触发取上周、月初取上月）
     """
     g = str(granularity or "month").strip().lower()
-    if g not in ("month", "week"):
-        raise TaskError(f"周期粒度非法: {granularity!r}，应为 month 或 week")
+    if g not in ("month", "week", "day"):
+        raise TaskError(f"周期粒度非法: {granularity!r}，应为 month、week 或 day")
     if isinstance(offset, bool) or not isinstance(offset, int):
         raise TaskError(f"周期偏移非法: {offset!r}，应为整数")
     if offset > 0 or offset < -MAX_PERIOD_OFFSET:
@@ -145,6 +146,14 @@ def validate_period_rule(granularity: str, offset: int) -> tuple[str, int]:
             f"周期偏移必须在 -{MAX_PERIOD_OFFSET} ~ 0 之间（0=本期，-1=上一周期）"
         )
     return g, offset
+
+
+def validate_timezone(value: object) -> str | None:
+    """校验任务级统计时区：空白/None -> None；非法 IANA 名 -> TaskError。"""
+    try:
+        return normalize_timezone(value)
+    except ValueError as exc:
+        raise TaskError(str(exc)) from None
 
 
 async def _get_template_or_error(db: AsyncSession, template_id: int) -> WordTemplate:
@@ -183,6 +192,7 @@ async def create_task(
     actor_id: int,
     period_granularity: str = "month",
     period_offset: int = 0,
+    period_timezone: str | None = None,
 ) -> ReportTask:
     """创建任务。**先校验 cron 再落库**；启用时同步注册调度。"""
     build_cron_trigger(cron_expr)  # 校验失败直接抛，不写库
@@ -192,6 +202,7 @@ async def create_task(
     if not confirmer:
         raise TaskError("确认人邮箱必填")
     granularity, offset = validate_period_rule(period_granularity, period_offset)
+    tz = validate_timezone(period_timezone)
 
     # 查重必须在 db.add 之前：SQLAlchemy 会在下一条 SELECT 时 autoflush，
     # 若先 add，查重查询会把"自己"当成同名已存在，导致新建必然失败。
@@ -212,6 +223,7 @@ async def create_task(
         # 所以只有新建会丢 —— 2026-11-12 线上反馈）
         period_granularity=granularity,
         period_offset=offset,
+        period_timezone=tz,
     )
     db.add(task)
     await db.commit()
@@ -260,6 +272,8 @@ async def update_task(
         )
         task.period_granularity = granularity
         task.period_offset = offset
+    if "period_timezone" in payload:
+        task.period_timezone = validate_timezone(payload.get("period_timezone"))
     if "is_active" in payload:
         task.is_active = bool(payload["is_active"])
         if task.is_active:

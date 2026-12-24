@@ -95,6 +95,8 @@ async def compute_template_facts(
     db: AsyncSession,
     version: TemplateVersion,
     period: str,
+    *,
+    timezone: str | None = None,
 ) -> tuple[
     list[TemplateBinding],
     dict[str, MetricFact],
@@ -106,7 +108,7 @@ async def compute_template_facts(
     需要「部分成功」降级的场景（报告生成）请用 :func:`compute_template_facts_ex`。
     """
     bindings, facts_by_ph, metrics_by_ph, _no_data = await compute_template_facts_ex(
-        db, version, period, allow_no_data=False
+        db, version, period, allow_no_data=False, timezone=timezone
     )
     return bindings, facts_by_ph, metrics_by_ph
 
@@ -117,6 +119,7 @@ async def compute_template_facts_ex(
     period: str,
     *,
     allow_no_data: bool = False,
+    timezone: str | None = None,
 ) -> tuple[
     list[TemplateBinding],
     dict[str, MetricFact],
@@ -186,7 +189,9 @@ async def compute_template_facts_ex(
             if not is_time:
                 adapter, source_name = adapters[metric.data_source_id]
             try:
-                fact = await compute_metric(metric, period, adapter, source_name)
+                fact = await compute_metric(
+                    metric, period, adapter, source_name, timezone=timezone
+                )
                 # 把指标的小数精度写入 fact，供报告详情/前端按 display_precision 格式化。
                 # 开启单位换算时 calc_engine 已补好展示位数（含默认 2 位），不能覆盖。
                 if fact.display_precision is None:
@@ -363,10 +368,12 @@ async def render_preview(
     db: AsyncSession,
     version: TemplateVersion,
     period: str,
+    *,
+    timezone: str | None = None,
 ) -> Path:
     """渲染预览文件（insight 槽位用占位文本），返回输出路径。"""
     bindings, facts_by_ph, metrics_by_ph = await compute_template_facts(
-        db, version, period
+        db, version, period, timezone=timezone
     )
     settings = get_settings()
     output = (

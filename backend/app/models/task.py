@@ -82,6 +82,11 @@ class ReportTask(TimestampMixin, Base):
     # 周期偏移：0=触发时刻所在周期（默认）/ -1=上一个周期
     # （周一触发取上周、月初触发取上月）；由 period_utils.shift_period 派生
     period_offset: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # 任务级统计时区（IANA 名，如 America/Sao_Paulo）；NULL = 沿用站点默认
+    # settings.report_timezone（保持升级前行为）。由 2026-12-24 迁移 0031 引入。
+    period_timezone: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     # 确认人：单个邮箱（必填）。既可以是通讯录里的用户，也可以是任意外部邮箱

@@ -73,8 +73,11 @@ class Report(TimestampMixin, Base):
     # cron | manual
     source: Mapped[str] = mapped_column(String(16), default="manual", nullable=False)
 
-    # 统计周期，例如 "2026-09"
+    # 统计周期，例如 "2026-09" / "2026-W41" / "2026-12-13"
     period: Mapped[str] = mapped_column(String(16), nullable=False)
+    # 周期边界所用时区快照（IANA 名；NULL = 站点默认）。创建实例时从任务复制，
+    # 保证任务后续改时区不影响历史报告的重算/重渲染（2026-12-24，迁移 0031）。
+    period_timezone: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
     # 事实层快照：[MetricFact 序列化 dict]，含 source/object/formula/period 证据字段。
     # 指标值仅由计算引擎写入，AI 不可修改；快照后 metric 配置变化不影响历史报告

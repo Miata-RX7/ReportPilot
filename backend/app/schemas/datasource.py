@@ -10,14 +10,16 @@ class DataSourceConfig(BaseModel):
     """非敏感连接配置（落库到 config_json）。"""
 
     url: str = Field(min_length=1, max_length=512)
-    auth_type: Literal["bearer"] = "bearer"
+    auth_type: Literal["bearer", "prtg"] = "bearer"
     timeout: int = Field(default=30, ge=1, le=300)
     verify_ssl: bool = True
+    # OLS(PRTG) 账号（passhash 由密码换取，密码存 secret_encrypted）
+    username: str | None = Field(default=None, max_length=128)
 
 
 class DataSourceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
-    type: Literal["zabbix", "aiops"]
+    type: Literal["zabbix", "aiops", "ols"]
     config: DataSourceConfig
     secret: str = Field(min_length=1)  # 明文，仅创建时接收，后端加密存储
 

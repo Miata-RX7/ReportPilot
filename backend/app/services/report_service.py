@@ -166,6 +166,7 @@ async def create_instance(
     task_id: int | None = None,
     scheduled_for: datetime | None = None,
     actor_id: int | None = None,
+    period_timezone: str | None = None,
 ) -> Report:
     """创建 pending 实例（不落文件、不计算）。调度器与手动创建共用。"""
     # 去重保序：前端 tag 输入会去重，但 API 可能被直接调用
@@ -188,6 +189,7 @@ async def create_instance(
         source=source,
         scheduled_for=scheduled_for,
         period=period,
+        period_timezone=period_timezone,
         status="pending",
         recipient_emails=recipients,
         confirmer_email=confirmer,
@@ -250,7 +252,11 @@ async def _render_report(
     # **allow_no_data=True**：某个变量取不到数不再整份失败，记进 no_data_vars，
     # 该占位在文档里填 NO_DATA，报告继续生成（状态 partial_success）。
     bindings, facts_by_ph, metrics_by_ph, no_data_vars = await compute_template_facts_ex(
-        db, version, report.period, allow_no_data=True
+        db,
+        version,
+        report.period,
+        allow_no_data=True,
+        timezone=report.period_timezone,
     )
     facts_list = collect_facts(facts_by_ph)
     logger.info("指标计算完成 id=%d count=%d", report.id, len(facts_list))
@@ -797,7 +803,7 @@ async def rebuild_report_with_summaries(report_id: int) -> Path:
             raise ReportError("报告模板或版本缺失，无法重渲染")
         texts = await report_summary_service.summary_texts(db, report_id)
         bindings, facts_by_ph, metrics_by_ph = await compute_template_facts(
-            db, version, report.period
+            db, version, report.period, timezone=report.period_timezone
         )
         # insight 槽位的文本存在报告的 insights_json 里（key 已归一到 placeholder 名）
         insight_texts = {

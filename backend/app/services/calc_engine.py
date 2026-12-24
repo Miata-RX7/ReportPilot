@@ -320,6 +320,8 @@ async def compute_metric(
     period: str,
     adapter: DataSourceAdapter | None,
     source_name: str,
+    *,
+    timezone: str | None = None,
 ) -> MetricFact:
     """按 metric_type 分发计算分支，返回 MetricFact（不落库）。
 
@@ -329,18 +331,32 @@ async def compute_metric(
     试算 API 与报告/预览的**唯一**公共出口，改这一处即覆盖全链路，避免「改了四处漏第五处」。
     """
     metric_type = metric_def.metric_type or "scalar"
+    # 数据源自带默认时区（如 OLS/PRTG 固定 America/Sao_Paulo）：未显式指定任务时区时
+    # 自动采用，避免预览/试算按站点默认时区切边界导致日/月边界错位。
+    if timezone is None and adapter is not None:
+        timezone = getattr(adapter, "default_timezone", None)
     if metric_type == "time":
         fact = await _compute_time(metric_def, period)
     elif metric_type == "scalar":
-        fact = await _compute_scalar(metric_def, period, adapter, source_name)
+        fact = await _compute_scalar(
+            metric_def, period, adapter, source_name, timezone=timezone
+        )
     elif metric_type == "text":
-        fact = await _compute_text(metric_def, period, adapter, source_name)
+        fact = await _compute_text(
+            metric_def, period, adapter, source_name, timezone=timezone
+        )
     elif metric_type == "curve":
-        fact = await _compute_curve(metric_def, period, adapter, source_name)
+        fact = await _compute_curve(
+            metric_def, period, adapter, source_name, timezone=timezone
+        )
     elif metric_type == "pie":
-        fact = await _compute_pie(metric_def, period, adapter, source_name)
+        fact = await _compute_pie(
+            metric_def, period, adapter, source_name, timezone=timezone
+        )
     elif metric_type == "calculated":
-        fact = await _compute_calculated(metric_def, period, adapter, source_name)
+        fact = await _compute_calculated(
+            metric_def, period, adapter, source_name, timezone=timezone
+        )
     else:
         raise MetricComputeError(f"未知的 metric_type: {metric_type}")
     _apply_unit_scale(fact, metric_def)
@@ -561,6 +577,8 @@ async def _compute_curve(
     period: str,
     adapter: DataSourceAdapter,
     source_name: str,
+    *,
+    timezone: str | None = None,
 ) -> MetricFact:
     """curve：每条 series 独立成一条时序曲线。
 
@@ -570,7 +588,7 @@ async def _compute_curve(
     - 不做基线对比（曲线无同比/环比语义），baseline/change 恒为 None
     """
     try:
-        start, end = period_to_unix_range(period)
+        start, end = period_to_unix_range(period, timezone)
     except ValueError as exc:
         raise MetricComputeError(str(exc)) from exc
 
@@ -695,6 +713,8 @@ async def _compute_calculated(
     period: str,
     adapter: DataSourceAdapter | None,
     source_name: str,
+    *,
+    timezone: str | None = None,
 ) -> MetricFact:
     """计算型指标：若干**基础 scalar 指标**经四则运算得出一个数值。
 
@@ -719,7 +739,10 @@ async def _compute_calculated(
 
     values: dict[str, float] = {}
     if cfg.get("builtin_minutes", True):
-        values["minutes"] = period_minutes(period)
+        try:
+            values["minutes"] = period_minutes(period, timezone)
+        except ValueError as exc:
+            raise MetricComputeError(str(exc)) from None
     defined: set[str] = set(values.keys())
 
     for var in variables:
@@ -731,7 +754,13 @@ async def _compute_calculated(
             raise MetricComputeError(f"计算型指标的变量名重复：{name}")
         defined.add(name)
         values[name] = await _calculated_variable_value(
-            metric_def, name, int(metric_id), period, adapter, source_name
+            metric_def,
+            name,
+            int(metric_id),
+            period,
+            adapter,
+            source_name,
+            timezone=timezone,
         )
 
     missing = [v for v in parsed.variables if v not in defined]
@@ -784,6 +813,8 @@ async def _calculated_variable_value(
     period: str,
     adapter: DataSourceAdapter | None,
     source_name: str,
+    *,
+    timezone: str | None = None,
 ) -> float:
     """取一个被引用变量的数值（必须是基础 scalar 指标，且与计算型指标同数据源）。"""
     dep = await _load_metric(metric_id)
@@ -806,7 +837,9 @@ async def _calculated_variable_value(
         raise MetricComputeError(
             f"计算型指标「{parent.name}」没有数据源，无法取被引用的指标"
         )
-    fact = await compute_metric(dep, period, adapter, source_name)
+    fact = await compute_metric(
+        dep, period, adapter, source_name, timezone=timezone
+    )
     value = fact.value
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise MetricComputeError(f"计算型指标引用的「{dep.name}」不是数值")
@@ -833,6 +866,8 @@ async def _compute_pie(
     period: str,
     adapter: DataSourceAdapter,
     source_name: str,
+    *,
+    timezone: str | None = None,
 ) -> MetricFact:
     """pie：单 item 的 UP/DOWN 小时数占比。
 
@@ -844,7 +879,7 @@ async def _compute_pie(
     - error  ：出现未命中值直接报错（数据源口径与配置不符）
     """
     try:
-        start, end = period_to_unix_range(period)
+        start, end = period_to_unix_range(period, timezone)
     except ValueError as exc:
         raise MetricComputeError(str(exc)) from exc
 
@@ -945,6 +980,8 @@ async def _compute_scalar(
     period: str,
     adapter: DataSourceAdapter,
     source_name: str,
+    *,
+    timezone: str | None = None,
 ) -> MetricFact:
     """scalar：两阶段聚合 -> apply(transform) -> 与基线同口径变换。
 
@@ -963,7 +1000,7 @@ async def _compute_scalar(
     if compare not in COMPARE_TYPES:
         raise MetricComputeError(f"calc_formula.compare 非法: {compare}")
     try:
-        start, end = period_to_unix_range(period)
+        start, end = period_to_unix_range(period, timezone)
     except ValueError as exc:
         raise MetricComputeError(str(exc)) from exc
     if compare != "none" and (not isinstance(lookback, int) or lookback < 1):
@@ -984,7 +1021,7 @@ async def _compute_scalar(
     baseline_value: float | None = None
     change_pct: float | None = None
     if compare != "none":
-        b_start, b_end = baseline_range(period, lookback)
+        b_start, b_end = baseline_range(period, lookback, timezone)
         b_trend = await adapter.fetch_trend_data(item_ids, b_start, b_end)
         if b_trend:
             raw_base, _ = _two_stage_aggregate(b_trend, agg, "基线")
@@ -1043,6 +1080,8 @@ async def _compute_text(
     period: str,
     adapter: DataSourceAdapter,
     source_name: str,
+    *,
+    timezone: str | None = None,
 ) -> MetricFact:
     """text：mode=fixed 直接返回固定文案；mode=latest 取最新原始采样值。
 
@@ -1056,7 +1095,7 @@ async def _compute_text(
 
     try:
         # text 也要合法的 period：mode=latest 会用它取「周期末点」
-        start, end = period_to_unix_range(period)
+        start, end = period_to_unix_range(period, timezone)
     except ValueError as exc:
         raise MetricComputeError(str(exc)) from exc
 

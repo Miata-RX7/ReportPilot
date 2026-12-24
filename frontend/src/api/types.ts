@@ -32,9 +32,11 @@ export interface DataSourceConfig {
    * Zabbix 专有：JSON-RPC 的鉴权方式。AIOps 走 HTTP header `token`，
    * 不带这个字段（实测不带 token 会返回 code=9 auth failed）。
    */
-  auth_type?: 'bearer'
+  auth_type?: 'bearer' | 'prtg'
   timeout: number
   verify_ssl: boolean
+  /** OLS(PRTG) 账号（密码存 secret，不进 config） */
+  username?: string | null
 }
 
 export interface DataSourceRead {
@@ -693,6 +695,8 @@ export interface AiCallList {
 export interface ReportCreate {
   template_id: number
   period: string
+  /** 周期切分时区（IANA 名）；不传 = 站点默认 */
+  period_timezone?: string | null
   recipient_emails: string[]
   /** 确认人邮箱（必填）：确认链接会发到这里 */
   confirmer_email: string
@@ -707,10 +711,12 @@ export interface ReportTaskRead {
   template_id: number
   template_name: string | null
   cron_expr: string
-  /** 统计周期粒度：month=月报（默认）/ week=周报 */
-  period_granularity: 'month' | 'week'
+  /** 统计周期粒度：month=月报（默认）/ week=周报 / day=日报 */
+  period_granularity: 'month' | 'week' | 'day'
   /** 周期偏移：0=触发时刻所在周期（默认）/ -1=上一个周期（周一触发取上周） */
   period_offset: number
+  /** 任务级统计时区（IANA 名）；null/未填 = 站点默认 */
+  period_timezone?: string | null
   is_active: boolean
   confirmer_email: string
   /** 收件人邮箱清单（编辑时回填；只有 count 会导致保存时清空原有收件人） */
@@ -734,8 +740,10 @@ export interface ReportTaskCreate {
   template_id: number
   cron_expr: string
   /** 统计周期：粒度 + 偏移；不传则后端按 month/0（月报本期，等同升级前） */
-  period_granularity?: 'month' | 'week'
+  period_granularity?: 'month' | 'week' | 'day'
   period_offset?: number
+  /** 任务级统计时区（IANA 名）；null = 站点默认 */
+  period_timezone?: string | null
   confirmer_email: string
   recipient_emails: string[]
   is_active: boolean

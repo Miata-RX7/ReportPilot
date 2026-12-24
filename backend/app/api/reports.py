@@ -87,6 +87,7 @@ async def create_report(
             template=template,
             version=version,
             period=payload.period,
+            period_timezone=payload.period_timezone,
             recipient_emails=list(payload.recipient_emails),
             confirmer_email=payload.confirmer_email,
             source="manual",

@@ -810,7 +810,7 @@ async def preview_template(
             status.HTTP_422_UNPROCESSABLE_ENTITY, "模板文件缺失，请重新上传"
         )
     try:
-        output = await render_preview(db, version, payload.period)
+        output = await render_preview(db, version, payload.period, timezone=payload.timezone)
     except PreviewError as exc:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)
@@ -853,7 +853,7 @@ async def preview_insight(
 
     try:
         _bindings, facts_by_ph, _metrics = await compute_template_facts(
-            db, version, payload.period
+            db, version, payload.period, timezone=payload.timezone
         )
     except PreviewError as exc:
         raise HTTPException(

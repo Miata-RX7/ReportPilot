@@ -37,6 +37,7 @@ const form = reactive({
   name: '',
   type: 'zabbix',
   url: '',
+  username: '',
   timeout: 30,
   verify_ssl: true,
   secret: '',
@@ -62,9 +63,27 @@ const rules = computed<FormRules>(() => ({
       trigger: 'blur',
     },
   ],
+  username: [
+    {
+      validator: (_rule, value, callback) => {
+        if (form.type === 'ols' && !String(value || '').trim()) {
+          callback(new Error('请输入 OLS(PRTG) 账号'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur',
+    },
+  ],
   secret:
     editingId.value === null
-      ? [{ required: true, message: '请输入 API token', trigger: 'blur' }]
+      ? [
+          {
+            required: true,
+            message: '请输入凭据',
+            trigger: 'blur',
+          },
+        ]
       : [],
 }))
 
@@ -83,7 +102,7 @@ async function load() {
 function openCreate() {
   editingId.value = null
   nameConflict.value = false
-  Object.assign(form, { name: '', type: 'zabbix', url: '', timeout: 30, verify_ssl: true, secret: '' })
+  Object.assign(form, { name: '', type: 'zabbix', url: '', username: '', timeout: 30, verify_ssl: true, secret: '' })
   dialogVisible.value = true
   formRef.value?.clearValidate()
 }
@@ -95,6 +114,7 @@ function openEdit(row: DataSourceRead) {
     name: row.name,
     type: row.type,
     url: row.config.url,
+    username: row.config.username ?? '',
     timeout: row.config.timeout,
     verify_ssl: row.config.verify_ssl,
     secret: '',
@@ -119,6 +139,10 @@ async function onSubmit() {
       verify_ssl: form.verify_ssl,
     }
     if (form.type === 'zabbix') config.auth_type = 'bearer'
+    if (form.type === 'ols') {
+      config.auth_type = 'prtg'
+      config.username = form.username.trim()
+    }
     if (editingId.value === null) {
       const payload: DataSourceCreate = {
         name: form.name,
@@ -273,6 +297,7 @@ onMounted(load)
           >
             <el-option label="Zabbix" value="zabbix" />
             <el-option label="AIOps" value="aiops" />
+            <el-option label="OLS (PRTG)" value="ols" />
           </el-select>
           <!--
             编辑态不显示任何提示：类型虽然被禁用（后端 DataSourceUpdate 没有 type
@@ -284,6 +309,9 @@ onMounted(load)
             <template v-if="form.type === 'aiops'">
               取数层级为「模型 → 实例 → 监控项 → 列 → 主键行」；不支持饼图
             </template>
+            <template v-else-if="form.type === 'ols'">
+              OLS PRTG（status.ols-br.com）：组 → 设备 → 传感器·通道；支持用户名 + 密码
+            </template>
             <template v-else>JSON-RPC over HTTP，凭据放在 Authorization 头</template>
           </div>
         </el-form-item>
@@ -294,9 +322,15 @@ onMounted(load)
             :placeholder="
               form.type === 'aiops'
                 ? 'https://aiops.example.com（填到站点根即可，/api 会自动补）'
-                : 'https://zabbix.example.com'
+                : form.type === 'ols'
+                  ? 'https://status.ols-br.com（必须为 https）'
+                  : 'https://zabbix.example.com'
             "
           />
+        </el-form-item>
+
+        <el-form-item v-if="form.type === 'ols'" label="账号" prop="username">
+          <el-input v-model="form.username" placeholder="PRTG 用户名（建议只读服务账号）" />
         </el-form-item>
 
         <el-form-item label="超时(秒)" prop="timeout">
@@ -307,7 +341,10 @@ onMounted(load)
           <el-switch v-model="form.verify_ssl" />
         </el-form-item>
 
-        <el-form-item :label="form.type === 'aiops' ? 'API Token' : 'API Token'" prop="secret">
+        <el-form-item
+          :label="form.type === 'ols' ? 'PRTG 密码' : 'API Token'"
+          prop="secret"
+        >
           <el-input
             v-model="form.secret"
             type="password"
@@ -317,11 +354,16 @@ onMounted(load)
                 ? '留空则不修改'
                 : form.type === 'aiops'
                   ? 'AIOps token（utk- 开头）'
-                  : 'Zabbix API token'
+                  : form.type === 'ols'
+                    ? 'PRTG 登录密码（后端换取 passhash）'
+                    : 'Zabbix API token'
             "
           />
           <div class="form-hint">
             密钥加密存储，保存后只回显末 4 位；AIOps token 以 <code>token</code> 请求头发送
+            <template v-if="form.type === 'ols'">
+              ，OLS 密码由后端换取 passhash 后随请求参数发送（不落盘、不进日志）
+            </template>
           </div>
         </el-form-item>
       </el-form>

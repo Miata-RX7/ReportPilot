@@ -77,6 +77,7 @@ async def _read(
         cron_expr=task.cron_expr,
         period_granularity=task.period_granularity,
         period_offset=task.period_offset,
+        period_timezone=task.period_timezone,
         is_active=task.is_active,
         confirmer_email=task.confirmer_email,
         recipient_emails=list(task.recipient_emails or []),
@@ -139,6 +140,7 @@ async def create_task(
             recipient_emails=list(payload.recipient_emails),
             period_granularity=payload.period_granularity,
             period_offset=payload.period_offset,
+            period_timezone=payload.period_timezone,
             is_active=payload.is_active,
             actor_id=current_user.id,
         )
@@ -231,7 +233,7 @@ async def run_task(
     period: str | None = Query(
         default=None,
         pattern=PERIOD_PATTERN,
-        description="统计周期：YYYY-MM 或 YYYY-Www；缺省按任务配置的粒度/偏移派生",
+        description="统计周期：YYYY-MM-DD / YYYY-MM / YYYY-Www；缺省按任务配置的粒度/偏移派生",
     ),
     current_user: User = Depends(get_current_user),
 ) -> ReportTaskRunResult:

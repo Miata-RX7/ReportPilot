@@ -179,6 +179,8 @@ class TemplateDetail(BaseModel):
 
 class PreviewRequest(BaseModel):
     period: str = Field(pattern=PERIOD_PATTERN)
+    # 可选周期切分时区（IANA 名）；缺省按站点时区（兼容升级前行为）
+    timezone: str | None = Field(default=None, max_length=64)
 
 
 class InsightPreviewRequest(BaseModel):
@@ -189,6 +191,8 @@ class InsightPreviewRequest(BaseModel):
     """
 
     period: str = Field(pattern=PERIOD_PATTERN)
+    # 可选周期切分时区（IANA 名）；缺省按站点时区
+    timezone: str | None = Field(default=None, max_length=64)
     # 对应的占位符名（仅用于日志/回显；配置以 ai_config 为准）
     placeholder: str | None = Field(default=None, max_length=128)
     ai_config: InsightAIConfig = Field(default_factory=InsightAIConfig)

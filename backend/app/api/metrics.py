@@ -990,14 +990,18 @@ async def compute_metric_endpoint(
     # time 类型与数据源无关，不加载 Adapter（也不该因数据源不可达而失败）
     if metric.data_source_id is None:
         try:
-            return await compute_metric(metric, payload.period, None, "当前时间")
+            return await compute_metric(
+                metric, payload.period, None, "当前时间", timezone=payload.timezone
+            )
         except MetricComputeError as exc:
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)
             ) from None
     adapter, source_name = await load_adapter_and_name(db, metric.data_source_id)
     try:
-        return await compute_metric(metric, payload.period, adapter, source_name)
+        return await compute_metric(
+            metric, payload.period, adapter, source_name, timezone=payload.timezone
+        )
     except MetricComputeError as exc:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)

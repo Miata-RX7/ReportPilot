@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import {
   formatDateTime,
+  isDayPeriod,
   isWeekPeriod,
   parseDateString,
   periodLabel,
+  previousDay,
   previousPeriod,
   previousWeek,
   toDateString,
@@ -87,5 +89,22 @@ describe('周周期工具', () => {
   it('weekOf 与 weekStartDate 互为逆（周一日期归到本 ISO 周）', () => {
     const monday = weekStartDate('2026-W41') as Date
     expect(weekOf(monday)).toBe('2026-W41')
+  })
+
+  it('isDayPeriod 识别 YYYY-MM-DD 且不误判月/周', () => {
+    expect(isDayPeriod('2026-12-13')).toBe(true)
+    expect(isDayPeriod('2026-12')).toBe(false)
+    expect(isDayPeriod('2026-W50')).toBe(false)
+    expect(isDayPeriod(null)).toBe(false)
+  })
+
+  it('previousDay 取前一天并处理跨月/跨年', () => {
+    expect(previousDay(new Date(2026, 11, 13))).toBe('2026-12-12')
+    expect(previousDay(new Date(2026, 0, 1))).toBe('2025-12-31')
+    expect(isDayPeriod(previousDay(new Date(2026, 11, 13)))).toBe(true)
+  })
+
+  it('periodLabel 日周期原样返回', () => {
+    expect(periodLabel('2026-12-13')).toBe('2026-12-13')
   })
 })

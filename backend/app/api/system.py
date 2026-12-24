@@ -162,6 +162,7 @@ class AiPromptPreviewRequest(BaseModel):
     template_id: int
     placeholder: str = Field(min_length=1, max_length=128)
     period: str = Field(pattern=PERIOD_PATTERN)
+    timezone: str | None = Field(default=None, max_length=64)
     base_prompt: str = Field(
         default="", max_length=ai_insight.MAX_SYSTEM_PROMPT_CHARS
     )
@@ -441,7 +442,7 @@ async def preview_ai_prompt(
 
     try:
         bindings, facts_by_ph, _metrics = await compute_template_facts(
-            db, version, payload.period
+            db, version, payload.period, timezone=payload.timezone
         )
     except PreviewError as exc:
         raise HTTPException(
