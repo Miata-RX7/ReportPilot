@@ -123,10 +123,12 @@ class TestNoDataDegradation:
             real_compute = preview_service.compute_metric
             real_loader = preview_service.load_adapter_and_name
 
-            async def _boom(metric, period, adapter, source_name):
+            async def _boom(metric, period, adapter, source_name, **kwargs):
                 if metric.name == "坏指标":
                     raise MetricComputeError("本期时间区间内无趋势数据")
-                return await real_compute(metric, period, adapter, source_name)
+                return await real_compute(
+                    metric, period, adapter, source_name, **kwargs
+                )
 
             async def _fake_loader(db, ds_id):
                 # 数据源 99999 并不存在 -> 换成假 loader，让取数走到 mock

@@ -242,17 +242,17 @@ class TestCRUD:
         resp = await client.post("/api/metrics", json=METRIC_PAYLOAD)
         assert resp.status_code == 409
 
-    async def test_soft_delete_and_include_inactive(
+    async def test_hard_delete_removes_row(
         self, api: tuple[AsyncClient, async_sessionmaker[AsyncSession]]
     ) -> None:
+        """删除改为硬删除（2026-12 用户要求）：列表为空、include_inactive 也不再出现。"""
         client, _ = api
         body = await _create_metric(client)
         resp = await client.delete(f"/api/metrics/{body['id']}")
         assert resp.status_code == 204
         assert (await client.get("/api/metrics")).json() == []
         with_inactive = await client.get("/api/metrics?include_inactive=true")
-        assert len(with_inactive.json()) == 1
-        assert with_inactive.json()[0]["is_active"] is False
+        assert len(with_inactive.json()) == 0
 
 
     @respx.mock

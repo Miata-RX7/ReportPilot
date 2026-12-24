@@ -162,8 +162,8 @@ class TestCalculatedDependency:
             from app.models.metric import MetricDefinition
 
             calc = await db.get(MetricDefinition, calc_id)
-            assert calc is not None
-            assert calc.is_active is False, "计算型指标应被级联删除（软删除）"
+            # 删除已改为硬删除（2026-12）：级联删除的计算型指标行不再存在
+            assert calc is None, "计算型指标应被级联硬删除"
 
     async def test_cascade_also_unbinds_templates(
         self, api: tuple[AsyncClient, async_sessionmaker[AsyncSession], dict, dict]
