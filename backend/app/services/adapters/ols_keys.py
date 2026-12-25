@@ -45,6 +45,50 @@ class OlsRef:
     channel_key: str
 
 
+@dataclass(frozen=True)
+class OlsReportLine:
+    """南海八号 OLS 日报的「业务 × 线路」传感器映射（2026-12-24 用户确认）。
+
+    - 流量传感器：上行/流出峰值带宽与流入/流出总流量
+    - Ping 传感器：在线率、延迟、丢包等
+    - esno_sensor_id：GEO 专属 Es/N0
+    """
+
+    business: str
+    line: str
+    traffic_sensor_id: int
+    ping_sensor_id: int
+    esno_sensor_id: int | None = None
+
+
+#: 现有 OLS 日报实际使用的传感器（已与 2026-12-13 日报逐项核对一致）。
+#: 注意：15149（LEO-01 Petrobras）与 13903（LEO-02 WAN）属于**其他接口统计口径**，
+#: 现有日报**使用 15151 与 15760**，不要混用。
+REPORT_LINES: tuple[OlsReportLine, ...] = (
+    OlsReportLine(
+        business="内网业务",
+        line="GEO",
+        traffic_sensor_id=15975,
+        ping_sensor_id=13867,
+        esno_sensor_id=14819,
+    ),
+    OlsReportLine(
+        business="互联网业务",
+        line="Starlink（LEO-01）",
+        traffic_sensor_id=15151,
+        ping_sensor_id=13871,
+    ),
+    OlsReportLine(
+        business="互联网业务",
+        line="LEO（Kymeta）",
+        traffic_sensor_id=15760,
+        ping_sensor_id=13873,
+    ),
+)
+#: 公共上网流量走独立 Starlink 平台，不在这份 OLS 映射里。
+REPORT_LINES_BY_LINE: dict[str, OlsReportLine] = {x.line: x for x in REPORT_LINES}
+
+
 # ---------------------------------------------------------------------------
 # 通道目录（按传感器 type 展开；2026-12-24 实测字段名）
 # ---------------------------------------------------------------------------
@@ -167,8 +211,8 @@ def channels_for_sensor(sensor: dict) -> tuple[ChannelSpec, ...]:
     """按传感器元信息（type / name）返回可选通道。
 
     实测 PRTG 传感器 ``type``：
-    - ``Ping``（13867/13871/13873 等）
-    - ``SNMP Traffic 64bit``（15975/15149/15151/15760/13903 等）
+    - ``Ping``（日报用 13867/13871/13873，见 ``REPORT_LINES``）
+    - ``SNMP Traffic 64bit``（日报用 15975/15151/15760；15149/13903 属于其他口径）
     - ``SNMP Custom``（Es/N0 14819）
     其它类型（Uptime / Custom Table / Custom Advanced）暂不暴露。
     """

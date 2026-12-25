@@ -509,3 +509,28 @@ docker run --rm -v /opt/reportpilot/backend:/code -w /code reportpilot/backend:l
 **发布记录**（每轮细节见 `DEPLOY.local.md` 对应小节）：
 `week-period-20261014`（周报期次 + 曲线摘要，迁移 0016）、`sample-template-20261014`（范文=模板，废弃整句复述护栏）、
 `ai-prompt-page-20261015`（system 规则页面化，迁移 0017）。
+
+---
+
+### 5.14（2026-12-24）OLS(PRTG) 数据源 + day 粒度 + 任务级统计时区
+
+- 新增 `services/adapters/ols_adapter.py` / `ols_keys.py`，数据源类型 `ols`（PRTG，`status.ols-br.com`）：
+  - 认证：`username` + 密码（secret）→ `getpasshash.htm` 换 passhash，进程内缓存；异常/日志不得含 URL query 或凭据
+  - 层级：groups → devices → sensors × 通道，定位串 `p:<sensor_id>:<channel_key>`
+  - 历史数据按 **America/Sao_Paulo**；流量 `speed` 原始 Byte/s **×8→bit/s**、`volume` 原始 B；Es/N0 `Value` **÷10→dB**；
+    空值 `-` 跳过不补 0；Ping 的 `Minimum`/`Maximum` 映射到同一 item 的 value_min/value_max
+  - **SLA 基于 `messages`**：`Down→Up` + `Paused` 状态机 → `outage_sec/effective_sec/online_sec/outage_count`；
+    小时 `Downtime`/`coverage` 通道实测不可用（短中断时仍为 0/100%），仅诊断。
+    一次拉 40000 条消息（≈31 天/25s，缓存 600s），更早周期可能缺区间前状态（会 warning）
+  - Es/N0 极值：`esno_min/esno_max/esno_avg` 用 `avg=0` 原始点按小时聚合（÷10），偏重
+  - 适配器 `default_timezone = "America/Sao_Paulo"`：未显式指定任务时区时自动按圣保罗切周期
+- **日报确认传感器映射**（`ols_keys.REPORT_LINES`，2026-12-24 用户确认；不得混用 15149/13903）：
+  - 内网业务 GEO：流量 **15975** / Ping **13867** / Es/N0 **14819**
+  - 互联网业务 Starlink（LEO-01）：流量 **15151** / Ping **13871**
+  - 互联网业务 LEO（Kymeta）：流量 **15760** / Ping **13873**
+  - 15149、13903 属于其他接口统计口径；公共上网流量走独立 Starlink 平台（不在 OLS）
+- 周期能力：`period_utils` 新增 `day`（`YYYY-MM-DD`）与可选 `tz` 参数（缺省保持旧行为：月仍 UTC、周站点时区）；
+  迁移 **0031** 给 `report_tasks`、`reports` 加 `period_timezone`（空 = 站点默认；时区是**任务级**，不改全局
+  `report_timezone`）。创建报告时快照时区；报告生成/重渲染/预览/试算/计算型全链路透传。
+  前端：任务表单支持日/周/月预设 + 时区下拉，`PeriodPicker` 三日粒度，数据源页支持 `OLS (PRTG)`。
+- 开发测试环境：OLS 数据源 `OLS PRTG` id=11；裸容器全量单测 **967 passed**；前端 258 vitest + typecheck + build 全绿。

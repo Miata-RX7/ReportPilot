@@ -18,6 +18,8 @@ from app.services.adapters.base import AdapterAPIError, _LIST_CACHE
 from app.services.adapters.ols_adapter import OlsAdapter
 from app.services.adapters.ols_keys import (
     ALL_CHANNELS,
+    REPORT_LINES,
+    REPORT_LINES_BY_LINE,
     channels_for_sensor,
     decode_ref,
     encode_ref,
@@ -63,6 +65,35 @@ class TestKeys:
         assert {"esno", "esno_min", "esno_max"} <= {c.key for c in esno}
         assert channels_for_sensor({"type": "SNMP System Uptime", "name": "Uptime"}) == ()
         assert "ping" in ALL_CHANNELS and "out_speed" in ALL_CHANNELS and "esno_min" in ALL_CHANNELS
+
+    def test_confirmed_report_sensor_mapping(self) -> None:
+        """2026-12-24 用户确认的日报传感器映射（不得混用 15149/13903）。"""
+        assert [x.line for x in REPORT_LINES] == [
+            "GEO",
+            "Starlink（LEO-01）",
+            "LEO（Kymeta）",
+        ]
+        geo = REPORT_LINES_BY_LINE["GEO"]
+        assert (geo.business, geo.traffic_sensor_id, geo.ping_sensor_id, geo.esno_sensor_id) == (
+            "内网业务",
+            15975,
+            13867,
+            14819,
+        )
+        starlink = REPORT_LINES_BY_LINE["Starlink（LEO-01）"]
+        assert (starlink.business, starlink.traffic_sensor_id, starlink.ping_sensor_id) == (
+            "互联网业务",
+            15151,
+            13871,
+        )
+        kymeta = REPORT_LINES_BY_LINE["LEO（Kymeta）"]
+        assert (kymeta.business, kymeta.traffic_sensor_id, kymeta.ping_sensor_id) == (
+            "互联网业务",
+            15760,
+            13873,
+        )
+        traffic_ids = {x.traffic_sensor_id for x in REPORT_LINES}
+        assert 15149 not in traffic_ids and 13903 not in traffic_ids
 
 
 class TestBrowse:
